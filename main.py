@@ -4,6 +4,7 @@ from show import classification_report, plot_training_history, plot_class_distri
 import numpy as np
 import random
 from train_evaluate_gdal_dynamic import train_dynamic, evaluate_dynamic
+from llm_augmenter import LLMFeatureAugmenter
 
 
 def main():
@@ -23,6 +24,7 @@ def main():
     print(f"--------加载数据完成--------")
 
     # 2. 创建异构图
+    # ——更改成用Bert等模型对文本特征进行嵌入
     from hetero_graph import DBLPHeteroGraph
     hetero_graph = DBLPHeteroGraph(nodes, edges)
     graph = hetero_graph.get_graph()
@@ -31,6 +33,7 @@ def main():
 
     # 添加统计代码
     print("\n===== 数据集分布统计 =====")
+    # 获取所有paper节点的标签
     all_labels = graph['paper'].y.cpu().numpy()
     train_mask = graph['paper'].train_mask.cpu().numpy()
     test_mask = graph['paper'].test_mask.cpu().numpy()
@@ -59,13 +62,23 @@ def main():
     plot_class_distribution(train_labels, test_labels)
     
     # 3. LLM特征增强
-    # print(f"================LLM特征增强===================")
-    # from llm_augmenter import LLMFeatureAugmenter
-    # augmenter = LLMFeatureAugmenter()
-    # graph = augmenter.augment_paper_features(graph, nodes['papers'])
+    print(f"================LLM特征增强===================")
+    # 目标：让训练集中的少数类数量达到多数类的一半
+    train_minority_count = train_ai
+    train_majority_count = train_non_ai
+    num_new_nodes = int((train_majority_count * 0.1) - train_minority_count)
+    if num_new_nodes > 0:
+        augmenter = LLMFeatureAugmenter(connection_threshold=0.85) # 可以调整阈值
+        # 注意：augment_graph方法在您的文件中可能叫augment_paper_features，请根据实际情况修改
+        # 同时，需要传入包含论文信息的DataFrame，即 nodes['papers']
+        graph = augmenter.augment_graph(graph, nodes['papers'], num_new_nodes)
+        print(f"增强后，图包含 {graph['paper'].num_nodes} 个paper节点。") # type: ignore
+    else:
+        print("训练集已相对平衡，跳过LLM增强。")
 
 
 
+    print(f"================GraphCBAl===================")
 # GraphCBAl待做提升：如何引用赏罚机制，动态选择节点并调整权重；————1、需要集成到训练过程中，不是像静态调整可单独；（OK ）
                                                 #  2、需要在加载数据时，训练集分离一部分作为验证集；  （OK） 
         # 强化学习动态选择节点思路：使用当前的节点选择概率来选择一部分节点（用于本次训练）
